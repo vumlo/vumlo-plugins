@@ -178,6 +178,16 @@ class PluginClient:
     async def deleted_announcements(self, deleted_since: datetime | str, course_id: str | UUID | None = None):
         return await self.all("/plugin-api/announcements/deleted", deleted_since=deleted_since, course_id=course_id)
 
+    async def progress(self, course_id: str | UUID) -> list[dict[str, Any]]:
+        """Active students' completion progress in a course (`progress:read`)."""
+        return await self.all(f"/plugin-api/courses/{_id(course_id)}/progress")
+
+    async def final_grades(
+        self, course_id: str | UUID, *, updated_since: datetime | str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Published final grades of a course (`final_grades:read`)."""
+        return await self.all(f"/plugin-api/courses/{_id(course_id)}/final-grades", updated_since=updated_since)
+
     async def settings(self, course_id: str | UUID | None = None) -> dict[str, Any]:
         """The values an administrator configured (secrets in clear), defaults of the manifest where unset."""
         return (await self.request("GET", "/plugin-api/settings", params={"course_id": course_id}))["values"]

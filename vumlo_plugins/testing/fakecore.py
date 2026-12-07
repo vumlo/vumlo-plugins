@@ -90,6 +90,8 @@ SUBMISSION_ITEM = ("id", "student_id", "attempt", "submitted_at", "is_late", "gr
 SUBMISSION = ("id", "course_id", "assignment_id", "student_id", "attempt", "content", "submitted_at")
 ATTEMPT = ("id", "student_id", "attempt", "scores", "started_at", "submitted_at")
 ANNOUNCEMENT = ("id", "course_id", "author_id", "title", "body", "created_at", "updated_at")
+PROGRESS = ("student_id", "completed_count", "total_count", "course_completed", "completed_at")
+FINAL_GRADE = ("period_id", "period_title", "student_id", "score", "status", "comment", "published_at")
 DELETION = ("id", "course_id", "deleted_at")
 
 
@@ -120,7 +122,7 @@ class FakeCore:
         self.validate = contract.available() if validate is None else validate
         self.scopes: set[str] = {"submissions:read", "reports:write", "settings:read", "assignments:read",
                                  "roster:read", "grades:read", "attempts:read", "users:contact",
-                                 "announcements:read", "mail:send"}
+                                 "announcements:read", "mail:send", "progress:read", "final_grades:read"}
         self.granted_courses: set[str] | None = None  # None: all
         self.calls: list[Call] = []
         self.slept: list[float] = []
@@ -146,6 +148,8 @@ class FakeCore:
         self.grades: list[dict[str, Any]] = []
         self.attempts: list[dict[str, Any]] = []
         self.announcements: dict[str, dict[str, Any]] = {}
+        self.progress_rows: list[dict[str, Any]] = []
+        self.final_grades: list[dict[str, Any]] = []
         self.tombstones: list[dict[str, Any]] = []
         self.institution_values: dict[str, Any] = {}
         self.course_values: dict[str, dict[str, Any]] = {}
@@ -260,6 +264,45 @@ class FakeCore:
         self.announcements[item["id"]] = item
         return item
 
+    def set_progress(
+        self, course: Any, student: Any, completed_count: int, total_count: int, *,
+        course_completed: bool | None = None, completed_at: datetime | str | None = None,
+    ) -> dict[str, Any]:
+        course_id, student_id = _ref(course), _ref(student)
+        if course_completed is None:
+            course_completed = bool(completed_at) or (total_count > 0 and completed_count >= total_count)
+        when = _time(completed_at, clock.now()) if (course_completed and completed_at is None) else _time(completed_at)
+        if not course_completed:
+            when = None
+        self.progress_rows = [
+            p for p in self.progress_rows if not (p["course_id"] == course_id and p["student_id"] == student_id)
+        ]
+        row = {
+            "course_id": course_id, "student_id": student_id, "completed_count": completed_count,
+            "total_count": total_count, "course_completed": course_completed, "completed_at": when,
+        }
+        self.progress_rows.append(row)
+        return row
+
+    def publish_final_grade(
+        self, course: Any, student: Any, *, period_id: Any = None, period_title: str = "Final",
+        score: Any | None = None, status: str | None = None, comment: str | None = None,
+        published_at: datetime | str | None = None,
+    ) -> dict[str, Any]:
+        course_id, student_id = _ref(course), _ref(student)
+        pid = _ref(period_id) if period_id is not None else self._id()
+        self.final_grades = [
+            g for g in self.final_grades
+            if not (g["course_id"] == course_id and g["period_id"] == pid and g["student_id"] == student_id)
+        ]
+        row = {
+            "course_id": course_id, "period_id": pid, "period_title": period_title, "student_id": student_id,
+            "score": None if score is None else f"{Decimal(str(score)):.2f}",
+            "status": status, "comment": comment, "published_at": _time(published_at, clock.now()),
+        }
+        self.final_grades.append(row)
+        return row
+
     def set_setting(self, key: str, value: Any, course: Any = None) -> None:
         spec = self.setting_specs.get(key)
         if spec is None:
@@ -324,6 +367,8 @@ class FakeCore:
         add("GET", f"{p}/grades", "grades:read", self._grades)
         add("GET", f"{p}/announcements", "announcements:read", self._announcements)
         add("GET", f"{p}/announcements/deleted", "announcements:read", self._deleted_announcements)
+        add("GET", f"{p}/courses/{{id}}/progress", "progress:read", self._progress)
+        add("GET", f"{p}/courses/{{id}}/final-grades", "final_grades:read", self._final_grades)
         add("GET", f"{p}/settings", "settings:read", self._settings)
         for kind in ("submissions", "assignments", "courses"):
             add("PUT", f"{p}/{kind}/{{id}}/reports/{{key}}", "reports:write", self._put_report, self._early_report)
@@ -492,6 +537,24 @@ class FakeCore:
 
     def _deleted_announcements(self, request, _body):
         return self._tombstones(request, "announcement")
+
+    def _progress(self, request, _body, id):
+        course_id = self._course(id, "id")["id"]
+        self._reach(course_id)
+        rows = [p for p in self.progress_rows if p["course_id"] == course_id]
+        rows.sort(key=lambda p: p["student_id"])
+        return self._page(request, rows, PROGRESS)
+
+    def _final_grades(self, request, _body, id):
+        course_id = self._course(id, "id")["id"]
+        self._reach(course_id)
+        since = self._since(request)
+        rows = [
+            g for g in self.final_grades
+            if g["course_id"] == course_id and (since is None or clock.parse_time(g["published_at"]) >= since)
+        ]
+        rows.sort(key=lambda g: (g["published_at"], g["period_id"], g["student_id"]))
+        return self._page(request, rows, FINAL_GRADE)
 
     def _announcements(self, request, _body):
         course_id, since = self._scoped(request), self._since(request)

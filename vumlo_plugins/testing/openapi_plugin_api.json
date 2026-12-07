@@ -26,6 +26,16 @@
     ],
     "type": "object"
    },
+   "FinalStatusDto": {
+    "description": "Non-numeric final-grade status (ADR-0100).",
+    "enum": [
+     "not_attested",
+     "exempt",
+     "passed",
+     "failed"
+    ],
+    "type": "string"
+   },
    "MailAudience": {
     "description": "Which people of a course a plugin's mail is for.",
     "enum": [
@@ -297,6 +307,74 @@
     ],
     "type": "object"
    },
+   "Page_PluginFinalGrade": {
+    "properties": {
+     "items": {
+      "items": {
+       "description": "A published final grade in a course grading period (ADR-0100). A draft is never here.",
+       "properties": {
+        "comment": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "period_id": {
+         "format": "uuid",
+         "type": "string"
+        },
+        "period_title": {
+         "type": "string"
+        },
+        "published_at": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "score": {
+         "description": "A decimal number as text (two decimals, e.g. `\"95.00\"`); `null` when `status` is set.",
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "status": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/FinalStatusDto"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "student_id": {
+         "format": "uuid",
+         "type": "string"
+        }
+       },
+       "required": [
+        "period_id",
+        "period_title",
+        "student_id",
+        "published_at"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "next_cursor": {
+      "description": "Pass as `cursor` to get the next page; `null` on the last page.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "type": "object"
+   },
    "Page_PluginGrade": {
     "properties": {
      "items": {
@@ -391,6 +469,58 @@
         "surname",
         "role",
         "source"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "next_cursor": {
+      "description": "Pass as `cursor` to get the next page; `null` on the last page.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "type": "object"
+   },
+   "Page_PluginStudentProgress": {
+    "properties": {
+     "items": {
+      "items": {
+       "description": "One active student's progress in a course (ADR-0099).",
+       "properties": {
+        "completed_at": {
+         "format": "date-time",
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "completed_count": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "course_completed": {
+         "type": "boolean"
+        },
+        "student_id": {
+         "format": "uuid",
+         "type": "string"
+        },
+        "total_count": {
+         "format": "int64",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "student_id",
+        "completed_count",
+        "total_count",
+        "course_completed"
        ],
        "type": "object"
       },
@@ -854,7 +984,7 @@
    "name": ""
   },
   "title": "Vumlo API",
-  "version": "0.7.5"
+  "version": "0.8.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -1878,6 +2008,113 @@
     ]
    }
   },
+  "/api/v1/plugin-api/courses/{id}/final-grades": {
+   "get": {
+    "operationId": "get_course_final_grades",
+    "parameters": [
+     {
+      "description": "A course",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Page size, 1 to 100 (default 50).",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "format": "int32",
+       "minimum": 0,
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only what changed at or after this time (RFC 3339), so a plugin can catch up after events it\nmissed. What counts as a change is said on each list.",
+      "in": "query",
+      "name": "updated_since",
+      "required": false,
+      "schema": {
+       "format": "date-time",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_PluginFinalGrade"
+        }
+       }
+      },
+      "description": "A page of final grades"
+     },
+     "401": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "No token, or one that is unknown or disabled"
+     },
+     "403": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "The plugin was not granted `final_grades:read`, or not the course"
+     },
+     "404": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "No such course"
+     },
+     "422": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "A cursor or a time that is not valid"
+     }
+    },
+    "security": [
+     {
+      "plugin": []
+     }
+    ],
+    "summary": "Published final grades of a course, never a draft, by the time they were published;\n`updated_since` is that time. The scope `final_grades:read`.",
+    "tags": [
+     "plugin-api"
+    ]
+   }
+  },
   "/api/v1/plugin-api/courses/{id}/members": {
    "get": {
     "operationId": "list_members",
@@ -1979,6 +2216,103 @@
      }
     ],
     "summary": "The people of a course: ids, names and roles, no contact data. The scope `roster:read`. A full\nsnapshot sorted by user id: the roster has no change time, so there is no `updated_since`; the\n`enrollment.changed` event says when to read it again.",
+    "tags": [
+     "plugin-api"
+    ]
+   }
+  },
+  "/api/v1/plugin-api/courses/{id}/progress": {
+   "get": {
+    "operationId": "get_course_progress",
+    "parameters": [
+     {
+      "description": "A course",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Page size, 1 to 100 (default 50).",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "format": "int32",
+       "minimum": 0,
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Page_PluginStudentProgress"
+        }
+       }
+      },
+      "description": "A page of student progress"
+     },
+     "401": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "No token, or one that is unknown or disabled"
+     },
+     "403": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "The plugin was not granted `progress:read`, or not the course"
+     },
+     "404": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "No such course"
+     },
+     "422": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ProblemDetails"
+        }
+       }
+      },
+      "description": "A cursor or limit that is not valid"
+     }
+    },
+    "security": [
+     {
+      "plugin": []
+     }
+    ],
+    "summary": "Active students' course completion progress, sorted by user id. A full snapshot: there is no\n`updated_since`; the `activity.completed` and `course.completed` events say when to read again.\nThe scope `progress:read`.",
     "tags": [
      "plugin-api"
     ]
