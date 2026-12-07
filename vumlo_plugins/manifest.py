@@ -17,12 +17,12 @@ API_VERSION = "2"
 SUBSCRIBABLE = (
     "submission.submitted", "grade.published", "plugin.settings.changed", "assignment.created",
     "assignment.updated", "assignment.deadline_changed", "enrollment.changed", "attempt.autograded",
-    "announcement.published",
+    "announcement.published", "activity.completed", "course.completed", "final_grade.published",
 )
 SETTINGS_CHANGED = "plugin.settings.changed"
 SCOPES = (
     "submissions:read", "reports:write", "settings:read", "assignments:read", "roster:read", "grades:read",
-    "attempts:read", "users:contact", "announcements:read", "mail:send",
+    "attempts:read", "users:contact", "announcements:read", "mail:send", "progress:read", "final_grades:read",
 )
 SLOTS = ("assignment.tab",)
 ROUTE_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
@@ -30,7 +30,7 @@ ROLES = ("admin", "teacher", "student")
 COURSE_ROLES = ("teacher", "assistant", "student")
 COURSE_SEGMENT = "course_id"
 
-MAX_SUBSCRIPTIONS = 10
+MAX_SUBSCRIPTIONS = 16
 MAX_SLOTS = 4
 MAX_TITLE_CHARS = 60
 MAX_PATH_CHARS = 200

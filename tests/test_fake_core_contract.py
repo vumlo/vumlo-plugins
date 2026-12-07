@@ -32,6 +32,8 @@ def populated(fake: FakeCore):
     form_sub = fake.add_submission(form, student, content={"answers": {"q": "yes"}})
     fake.add_attempt(quiz, student, {"q1": 1})
     fake.publish_grade(work, student, 91.5, published_by=teacher)
+    fake.set_progress(course, student, 2, 3)
+    fake.publish_final_grade(course, student, score=95)
     fake.add_announcement(course, "Hello", "Welcome", teacher)
     extra = fake.add_assignment(course)
     fake.delete_assignment(extra)
@@ -58,7 +60,9 @@ async def get_all(fake: FakeCore, course, work, quiz, sub, form_sub):
         f"{p}/assignments/{quiz['id']}/attempts", f"{p}/submissions/{sub['id']}",
         f"{p}/submissions/{form_sub['id']}/answers", f"{p}/courses/{course['id']}/members?role=student",
         f"{p}/grades?course_id={course['id']}&assignment_id={work['id']}", f"{p}/announcements",
-        f"{p}/announcements/deleted?deleted_since=2026-03-01T00:00:00Z", f"{p}/settings?course_id={course['id']}",
+        f"{p}/announcements/deleted?deleted_since=2026-03-01T00:00:00Z",
+        f"{p}/courses/{course['id']}/progress", f"{p}/courses/{course['id']}/final-grades",
+        f"{p}/settings?course_id={course['id']}",
     ]
     out = {}
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=fake.app), base_url="http://core") as http:

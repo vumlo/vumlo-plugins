@@ -35,6 +35,18 @@ async def test_reads(world):
     assert (await client.grades(course["id"]))[0]["score"] == "80"
     assert await client.attempts(work["id"]) == []
     assert await client.announcements(course["id"]) == []
+    fake.set_progress(course, students[0], 2, 3)
+    assert await client.progress(course["id"]) == [{
+        "student_id": students[0]["id"], "completed_count": 2, "total_count": 3,
+        "course_completed": False, "completed_at": None,
+    }]
+    period = fake._id()
+    fake.publish_final_grade(course, students[0], period_id=period, score=95, published_at="2026-03-01T00:00:00Z")
+    fake.publish_final_grade(course, students[1], period_id=period, status="passed", comment="good",
+                             published_at="2026-03-02T12:00:00Z")
+    assert len(await client.final_grades(course["id"])) == 2
+    recent = await client.final_grades(course["id"], updated_since="2026-03-02T00:00:00Z")
+    assert len(recent) == 1 and recent[0]["status"] == "passed" and recent[0]["score"] is None
     await client.aclose()
 
 
@@ -114,6 +126,10 @@ async def test_status_codes_become_typed_errors(world):
     fake.grant(scopes={"reports:write"})
     with pytest.raises(Forbidden):
         await client.assignments()
+    with pytest.raises(Forbidden):
+        await client.progress(course["id"])
+    with pytest.raises(Forbidden):
+        await client.final_grades(course["id"])
     bad = fake.client()
     bad._token = "wrong"
     with pytest.raises(Unauthorized):

@@ -86,8 +86,8 @@ def test_version_and_api():
 
 def test_subscriptions():
     refused(good(subscribes=["grade.deleted"]), "cannot subscribe to `grade.deleted`")
-    refused(good(subscribes=["submission.submitted"] * 11), "more than 10")
-    validate_manifest(good(subscribes=list(SUBSCRIBABLE)))  # all nine, including the settings event
+    refused(good(subscribes=["submission.submitted"] * 17), "more than 16")
+    validate_manifest(good(subscribes=list(SUBSCRIBABLE)))  # all twelve, including the settings event
     refused(good(subscribes="submission.submitted"), "list of strings")
 
 
